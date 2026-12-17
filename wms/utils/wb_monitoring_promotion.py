@@ -11,11 +11,14 @@ from .wb_monitoring_source import MonitoringSourceError, _number
 URL = "https://advert-api.wildberries.ru/api/advert/v4/fullstats"
 
 
-def fetch_promotion(token, campaign_ids, day, *, interval=3601, session=None, sleep=time.sleep):
+def fetch_promotion(token, campaign_ids, day, *, first=None, interval=3601, session=None, sleep=time.sleep):
     """Caller supplies eligible campaign IDs. Conservative base-token limit.
     For a verified personal/service token, interval=21 is permitted.
     A scheduler must also coordinate rate limits across runs/processes.
     """
+    first = day if first is None else first
+    if not isinstance(first, date) or not isinstance(day, date) or not 0 <= (day - first).days < 31:
+        raise ValueError("invalid promotion period")
     ids = sorted(set(campaign_ids))
     if not token or not isinstance(day, date) or interval < 20:
         raise ValueError("token, day and valid interval required")
@@ -30,7 +33,7 @@ def fetch_promotion(token, campaign_ids, day, *, interval=3601, session=None, sl
         try:
             response = client.get(URL, headers={"Authorization": token}, params={
                 "advertIds": ",".join(map(str, batch)),
-                "beginDate": day.isoformat(), "endDate": day.isoformat(),
+                "beginDate": first.isoformat(), "endDate": day.isoformat(),
             }, timeout=45)
             if response.status_code != 200:
                 raise MonitoringSourceError(f"WB promotion HTTP {response.status_code}")
@@ -38,7 +41,7 @@ def fetch_promotion(token, campaign_ids, day, *, interval=3601, session=None, sl
             if not isinstance(data, list):
                 raise ValueError()
             for row in data:
-                if row["advertId"] not in batch or row["date"] != day.isoformat():
+                if row["advertId"] not in batch or not first.isoformat() <= row["date"] <= day.isoformat():
                     raise ValueError()
             rows.extend(data)
         except (requests.RequestException, ValueError, KeyError, TypeError):
