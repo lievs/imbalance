@@ -14,5 +14,7 @@ TimeoutStartSec=20h
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
+StateDirectory=wb-monitoring
+StateDirectoryMode=0700
 ProtectHome=true
 UMask=0077
