@@ -47,3 +47,7 @@ python -m wms.utils.wb_monitoring_cli --config /etc/wms/wb-monitoring.json
 - Сверка WMS/SelSup, финансовые акты, прогноз поставок и интерфейс WMS — отдельные незавершённые этапы.
 
 Документация WB: https://dev.wildberries.ru/docs/openapi/analytics и https://dev.wildberries.ru/docs/openapi/promotion
+
+## Веб-интерфейс
+
+Для включения раздела установите в окружении веб-приложения WMS_ENABLE_WB_MONITORING=1 и WMS_WB_MONITORING_ARCHIVE=/var/lib/wb-monitoring. В закрытом JSON конфигурации сборщика задайте "archive_dir": "/var/lib/wb-monitoring". Оба процесса должны иметь доступ к каталогу под пользователем wms. Шаблон systemd создаёт каталог с правами 0700. Не размещайте архив под static/ или публичным корнем nginx. Страница /wb-monitoring/ доступна только администраторам. Снимки сохраняются атомарно перед отправкой Telegram, включая предупреждения об отсутствующих данных. Фильтры: день, кабинет, категория. Это первый интерфейс, не точная копия Power BI. По умолчанию функция отключена.
