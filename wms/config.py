@@ -35,6 +35,8 @@ class Config:
     ENABLE_EMPLOYEE_PERFORMANCE = False
     ENABLE_MVB_LOGISTICS = False
     ENABLE_COUNTERPARTIES = False
+    ENABLE_WB_MONITORING = _env_bool("WMS_ENABLE_WB_MONITORING")
+    WB_MONITORING_ARCHIVE = os.environ.get("WMS_WB_MONITORING_ARCHIVE", os.path.join(INSTANCE_DIR, "wb-monitoring"))
 
     # Демо-режим для презентаций (см. run_demo.py и docs/DEMO.md): отдельная
     # база с вымышленными данными и заметный баннер в интерфейсе. Включается

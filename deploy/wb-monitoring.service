@@ -1,0 +1,20 @@
+[Unit]
+Description=WB daily monitoring (preview only by default)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=wms
+Group=wms
+WorkingDirectory=/opt/wms
+EnvironmentFile=/etc/wms/wb-monitoring.env
+ExecStart=/opt/wms/.venv/bin/python -m wms.utils.wb_monitoring_cli --config /etc/wms/wb-monitoring.json
+TimeoutStartSec=20h
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+StateDirectory=wb-monitoring
+StateDirectoryMode=0700
+ProtectHome=true
+UMask=0077

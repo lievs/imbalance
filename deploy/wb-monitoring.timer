@@ -1,0 +1,10 @@
+[Unit]
+Description=WB daily monitoring at 09:00 Moscow
+
+[Timer]
+OnCalendar=*-*-* 09:00:00 Europe/Moscow
+Persistent=false
+Unit=wb-monitoring.service
+
+[Install]
+WantedBy=timers.target
