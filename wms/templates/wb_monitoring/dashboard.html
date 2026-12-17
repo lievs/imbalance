@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}WB Аналитика{% endblock %}
+{% macro number(value, digits=0) %}{{ "н/д" if value is none else ("{:,.{}f}".format(value, digits)).replace(",", " ").replace(".", ",") }}{% endmacro %}
+{% block content %}
+<div class="container-fluid">
+  <div class="rounded-4 p-4 mb-3 text-white" style="background:linear-gradient(120deg,#29204d,#713fbb)">
+    <h1 class="h3 fw-bold mb-1">📊 WB Аналитика</h1>
+    <div>Ежедневные отчёты · реклама · запасы</div>
+  </div>
+  <form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-md-3"><label for="day" class="form-label">Дата</label>
+      <select id="day" name="day" class="form-select">{% for d in days %}<option value="{{d}}" {% if d == day %}selected{% endif %}>{{d.strftime("%d.%m.%Y")}}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label for="account" class="form-label">Кабинет</label>
+      <select id="account" name="account" class="form-select"><option value="">Все</option>{% for a in accounts %}<option {% if a.name == account %}selected{% endif %}>{{a.name}}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label for="category" class="form-label">Категория</label>
+      <select id="category" name="category" class="form-select"><option value="">Все</option>{% for c in categories %}<option {% if c == category %}selected{% endif %}>{{c}}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><button class="btn btn-primary w-100">Показать</button></div>
+  </form>
+  {% if archive_error %}<div class="alert alert-warning">Не удалось прочитать отчёт за выбранную дату.</div>{% endif %}
+  {% if not comparisons %}<div class="alert alert-info">Нет сохранённых отчётов для выбранных фильтров. Данные появятся после сбора статистики.</div>{% endif %}
+  {% if snapshot %}<p class="small text-muted">Снимок: {{ snapshot.collected_at }} · динамика относительно предыдущего дня. н/д — нет данных.</p>{% endif %}
+  {% for a in comparisons %}
+  <section class="card shadow-sm mb-3">
+    <div class="card-body">
+      <h2 class="h5 fw-bold">{{a.name}}</h2>
+      {% for error in a.errors %}<div class="alert alert-warning py-1 mb-1 small">{{error}}</div>{% endfor %}
+      <div class="row g-2 mb-3">
+        {% for key,label in labels %}
+        {% set m = a.metrics[key] %}
+        <div class="col-6 col-md-4 col-xl"><div class="border rounded-3 p-2 h-100">
+          <div class="small text-muted">{{label}}</div>
+          <div class="h5 mb-0 fw-bold">{{number(m.value, 1 if key in ["drr_orders","drr_sales","margin_pct"] else 0)}}</div>
+          {% set delta = m.change_pct %}
+          <div class="small {% if delta is not none and delta != 0 and key != 'ad_rub' %}{{'text-success' if (delta < 0 if key.startswith('drr_') else delta > 0) else 'text-danger'}}{% else %}text-muted{% endif %}">{{number(delta, 1)}}{% if delta is not none %}%{% endif %}{% if m.change_pp is not none %} · {{number(m.change_pp, 1)}} п.п.{% endif %}</div>
+        </div></div>
+        {% endfor %}
+      </div>
+      <h3 class="h6">Категории</h3>
+      <div class="table-responsive"><table class="table table-sm table-striped"><thead><tr><th>Категория</th>{% for key,label in labels if key not in ["drr_orders","drr_sales","margin_pct"] %}<th>{{label}}</th>{% endfor %}</tr></thead><tbody>
+      {% for item in a.categories %}<tr><td>{{item.category}}</td>{% for key,label in labels if key not in ["drr_orders","drr_sales","margin_pct"] %}<td>{{number(item.today[key])}}</td>{% endfor %}</tr>{% endfor %}
+      </tbody></table></div>
+      {% if not category %}<h3 class="h6">🚨 Рекламные отклонения</h3>
+      {% for message in a.campaigns %}<div class="alert alert-danger py-2 small" style="white-space:pre-line">{{message}}</div>{% else %}<p class="text-muted small">Нет сохранённых превышений. Проверьте предупреждения об источниках и лимитах.</p>{% endfor %}{% endif %}
+      <h3 class="h6">📦 Сток более 60 дней</h3>
+      <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Категория</th><th>Артикул WB</th><th>Остаток</th><th>Дней</th></tr></thead><tbody>
+      {% for item in a.stock %}<tr><td>{{item.category}}</td><td>{{item.article}}</td><td>{{number(item.stock_qty)}}</td><td class="text-danger">{{'Нет продаж' if item.no_sales else number(item.stock_days)}}</td></tr>{% else %}<tr><td colspan="4" class="text-muted">Нет сохранённых позиций; доступность источника указана выше.</td></tr>{% endfor %}
+      </tbody></table></div>
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}
