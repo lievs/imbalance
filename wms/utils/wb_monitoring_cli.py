@@ -9,6 +9,8 @@ from .wb_monitoring_sales import MSK
 from .wb_monitoring_archive import save_snapshot
 from .wb_monitoring_service import Account, collect_reports
 from .wb_monitoring_reports import send_telegram, TelegramDeliveryError
+from .wb_monitoring_delivery import (DeliveryState, MonitoringAlreadyRunning,
+                                     message_key, process_lock)
 
 
 def load_accounts(config, env):
@@ -51,27 +53,40 @@ def main(argv=None):
     except (OSError, KeyError, ValueError, TypeError, AttributeError):
         print("Invalid configuration or missing secret environment variables", file=sys.stderr)
         return 2
-    failed = False
-    reports = [collect_reports(account, day) for account in accounts]
     archive = config.get("archive_dir")
-    if archive:
-        try:
-            save_snapshot(archive, day, reports)
-        except (OSError, ValueError, TypeError):
-            print("Could not save private monitoring archive", file=sys.stderr)
-            return 2
-    for report in reports:
-        failed |= bool(report.errors)
-        for message in report.messages:
-            if args.send:
-                try:
-                    send_telegram(token, chat, message)
-                except TelegramDeliveryError:
-                    print("Telegram delivery failed; inspect before repeating (partial delivery possible)", file=sys.stderr)
-                    return 3
+    if not archive:
+        archive = os.path.join(os.path.dirname(args.config), ".wb-monitoring-state")
+    try:
+        with process_lock(archive):
+            failed = False
+            reports = [collect_reports(account, day) for account in accounts]
+            if any(report.errors for report in reports):
+                failed = True
             else:
-                print(message, end="\n\n")
-    return 1 if failed else 0
+                try:
+                    save_snapshot(archive, day, reports)
+                except (OSError, ValueError, TypeError):
+                    print("Could not save private monitoring archive", file=sys.stderr)
+                    return 2
+            state = DeliveryState(archive)
+            for account, report in zip(accounts, reports):
+                for index, message in enumerate(report.messages):
+                    key = message_key(day, account.name, index, message)
+                    if args.send and state.delivered(key):
+                        continue
+                    if args.send:
+                        try:
+                            ids = send_telegram(token, chat, message)
+                            state.mark_delivered(key, ids)
+                        except TelegramDeliveryError:
+                            print("Telegram delivery failed; inspect before repeating (partial delivery possible)", file=sys.stderr)
+                            return 3
+                    else:
+                        print(message, end="\n\n")
+            return 1 if failed else 0
+    except MonitoringAlreadyRunning:
+        print("WB monitoring is already running; no duplicate collection or delivery", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

@@ -44,6 +44,41 @@ def reconcile_stock(left, right):
     return result
 
 
+def reconcile_stock_sources(*, wb, wms, selsup):
+    """Three-way comparison for already aligned same-day stock snapshots.
+
+    A source is deliberately not treated as zero when it has no row.  This
+    keeps missing mappings, duplicate keys, and real quantity differences
+    visible to operators and prevents comparing a physical WMS location with
+    an unscoped marketplace total.
+    """
+    sources = {"wb": wb, "wms": wms, "selsup": selsup}
+
+    def index(rows):
+        result = {}
+        for row in rows:
+            key = (row.account, row.location, row.barcode)
+            if any(not isinstance(x, str) or not x.strip() for x in key) or key in result:
+                raise ValueError("Invalid or duplicate stock key")
+            result[key] = _qty(row.qty)
+        return result
+
+    indexed = {name: index(rows) for name, rows in sources.items()}
+    result = []
+    for key in sorted(set().union(*[set(item) for item in indexed.values()])):
+        values = {name: item.get(key) for name, item in indexed.items()}
+        present = [value for value in values.values() if value is not None]
+        status = "missing_mapping" if len(present) < 3 else (
+            "match" if len(set(present)) == 1 else "mismatch")
+        result.append({"account": key[0], "location": key[1], "barcode": key[2],
+                       **values, "status": status,
+                       "wb_minus_wms": values["wb"] - values["wms"]
+                       if values["wb"] is not None and values["wms"] is not None else None,
+                       "wb_minus_selsup": values["wb"] - values["selsup"]
+                       if values["wb"] is not None and values["selsup"] is not None else None})
+    return result
+
+
 def forecast_supply(*, orders_per_day, buyout_fraction, horizon_days, available,
                     inbound_to_wb, to_client, from_client):
     """Expected demand = orders/day × buyout fraction × horizon.
