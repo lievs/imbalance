@@ -1,6 +1,6 @@
 """Coordinate read-only monitoring for configured WB seller accounts."""
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from math import isfinite
 
 import requests
@@ -8,8 +8,9 @@ import requests
 from .wb_monitoring import campaign_metrics
 from .wb_monitoring_merge import merge_daily
 from .wb_monitoring_promotion import fetch_promotion, normalize_promotion
-from .wb_monitoring_reports import campaign_report, daily_reports
-from .wb_monitoring_sales import buyouts_by_product, fetch_order_feed
+from .wb_monitoring_reports import campaign_report, daily_reports, stock_reports
+from .wb_monitoring_sales import MSK, buyouts_by_product, fetch_order_feed
+from .wb_monitoring_stock import fetch_warehouse_stock, stock_by_product, cover_rows
 from .wb_monitoring_source import MonitoringSourceError, fetch_funnel
 
 CAMPAIGN_URL = "https://advert-api.wildberries.ru/adv/v1/promotion/count"
@@ -89,14 +90,16 @@ def collect_reports(account, day):
     products = []
     buyouts = spend = None
     campaign_stats = []
+    stock_today = day == datetime.now(MSK).date() - timedelta(days=1)
+    first = day - timedelta(days=29) if stock_today else previous
     try:
         products = list(fetch_funnel(account.analytics_token, day))
     except MonitoringSourceError:
         result.errors.append("Заказы и корзины: источник недоступен")
     try:
-        records = fetch_order_feed(account.analytics_token, previous, day,
+        records = fetch_order_feed(account.analytics_token, first, day,
                                    interval=61 if account.fast_token else 10801)
-        buyouts = buyouts_by_product(records, previous, day)
+        buyouts = buyouts_by_product(records, first, day)
     except MonitoringSourceError:
         result.errors.append("Продажи: источник недоступен")
     try:
@@ -122,6 +125,19 @@ def collect_reports(account, day):
         result.messages.extend(daily_reports(rows, day, [account.name]))
     except MonitoringSourceError:
         result.errors.append("Не удалось объединить данные кабинета")
+    if stock_today:
+        try:
+            stock = stock_by_product(fetch_warehouse_stock(account.analytics_token))
+            if buyouts is None:
+                result.errors.append("Сток: нет полной истории продаж для расчёта")
+            else:
+                rows = list(cover_rows(account.name, products, stock, buyouts, day))
+                reports = list(stock_reports(rows))
+                result.messages.extend(reports or [f"📦 {account.name} | нет запаса > 60 дней"])
+        except MonitoringSourceError:
+            result.errors.append("Сток WB: источник недоступен")
+    else:
+        result.errors.append("Сток WB: исторический остаток не запрашивается")
     unknown = 0
     for facts in campaign_stats:
         limits = account.limits_for(facts.campaign_id)
