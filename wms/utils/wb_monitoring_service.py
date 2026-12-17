@@ -1,11 +1,12 @@
 """Coordinate read-only monitoring for configured WB seller accounts."""
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from collections import defaultdict
 from datetime import date, datetime, timedelta
 from math import isfinite
 
 import requests
 
-from .wb_monitoring import campaign_metrics
+from .wb_monitoring import campaign_metrics, aggregate, excess_stock
 from .wb_monitoring_merge import merge_daily
 from .wb_monitoring_promotion import fetch_promotion, normalize_promotion
 from .wb_monitoring_reports import campaign_report, daily_reports, stock_reports
@@ -77,6 +78,9 @@ class AccountReport:
     name: str
     messages: list = field(default_factory=list)
     errors: list = field(default_factory=list)
+    categories: list = field(default_factory=list)
+    campaigns: list = field(default_factory=list)
+    stock: list = field(default_factory=list)
 
 
 def collect_reports(account, day):
@@ -123,6 +127,15 @@ def collect_reports(account, day):
     try:
         rows = merge_daily(account.name, day, products, buyouts, spend)
         result.messages.extend(daily_reports(rows, day, [account.name]))
+        grouped = defaultdict(list)
+        for row in rows:
+            grouped[row.category, row.day].append(row.facts)
+        for category in sorted({row.category for row in rows}):
+            result.categories.append({
+                "category": category,
+                "today": asdict(aggregate(grouped[category, day])),
+                "yesterday": asdict(aggregate(grouped[category, previous])),
+            })
     except MonitoringSourceError:
         result.errors.append("Не удалось объединить данные кабинета")
     if stock_today:
@@ -132,6 +145,7 @@ def collect_reports(account, day):
                 result.errors.append("Сток: нет полной истории продаж для расчёта")
             else:
                 rows = list(cover_rows(account.name, products, stock, buyouts, day))
+                result.stock = excess_stock(rows)
                 reports = list(stock_reports(rows))
                 result.messages.extend(reports or [f"📦 {account.name} | нет запаса > 60 дней"])
         except MonitoringSourceError:
@@ -147,6 +161,7 @@ def collect_reports(account, day):
         message = campaign_report(account.name, facts, limits)
         if message:
             result.messages.append(message)
+            result.campaigns.append(message)
     if unknown:
         result.errors.append(f"Рекламные лимиты без данных: {unknown}")
     if result.errors:
