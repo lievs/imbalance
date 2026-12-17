@@ -6,6 +6,7 @@ import os
 import sys
 
 from .wb_monitoring_sales import MSK
+from .wb_monitoring_archive import save_snapshot
 from .wb_monitoring_service import Account, collect_reports
 from .wb_monitoring_reports import send_telegram, TelegramDeliveryError
 
@@ -51,8 +52,15 @@ def main(argv=None):
         print("Invalid configuration or missing secret environment variables", file=sys.stderr)
         return 2
     failed = False
-    for account in accounts:
-        report = collect_reports(account, day)
+    reports = [collect_reports(account, day) for account in accounts]
+    archive = config.get("archive_dir")
+    if archive:
+        try:
+            save_snapshot(archive, day, reports)
+        except (OSError, ValueError, TypeError):
+            print("Could not save private monitoring archive", file=sys.stderr)
+            return 2
+    for report in reports:
         failed |= bool(report.errors)
         for message in report.messages:
             if args.send:
