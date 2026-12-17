@@ -866,6 +866,9 @@ def create_app(config_class=Config):
         app.register_blueprint(onboarding_bp, url_prefix="/onboarding")
     app.register_blueprint(marketplace_export_bp, url_prefix="/marketplace-export")
     app.register_blueprint(management_bp, url_prefix="/management")
+    if app.config.get("ENABLE_WB_MONITORING"):
+        from .blueprints.wb_monitoring import bp as wb_monitoring_bp
+        app.register_blueprint(wb_monitoring_bp, url_prefix="/wb-monitoring")
     if app.config.get("ENABLE_MVB_LOGISTICS"):
         from .blueprints.mvb import bp as mvb_bp
 
@@ -1026,6 +1029,7 @@ def create_app(config_class=Config):
             "marketplace_api_enabled": app.config.get("ENABLE_MARKETPLACE_API", False),
             "one_c_integration_enabled": app.config.get("ENABLE_1C_INTEGRATION", False),
             "mvb_logistics_enabled": app.config.get("ENABLE_MVB_LOGISTICS", False),
+            "wb_monitoring_enabled": app.config.get("ENABLE_WB_MONITORING", False),
             "counterparties_enabled": app.config.get("ENABLE_COUNTERPARTIES", False),
         }
 
